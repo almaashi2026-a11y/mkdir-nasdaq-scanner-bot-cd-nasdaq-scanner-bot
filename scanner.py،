@@ -1,0 +1,81 @@
+import requests
+import json
+import time
+from datetime import datetime
+
+class NasdaqScanner:
+    def __init__(self):
+        self.base_url = "https://scanner.tradingview.com/america/scan"
+        self.min_price = 0.10
+        self.max_price = 10.00
+        self.exchange = "NASDAQ"
+        
+    def scan_stocks(self):
+        """مسح جميع أسهم ناسداك بين 0.10 و 10 دولار"""
+        
+        payload = {
+            "filter": [
+                {"left": "exchange", "operation": "equal", "right": self.exchange},
+                {"left": "close", "operation": "in_range", "right": [self.min_price, self.max_price]},
+                {"left": "volume", "operation": "greater", "right": 500000}  # شرط السيولة
+            ],
+            "options": {
+                "lang": "en",
+                "active_symbols_only": True
+            },
+            "columns": [
+                "name", "close", "volume", "change", 
+                "Relative_Volume_10d_calc", "market_cap_basic"
+            ],
+            "sort": {"sortBy": "volume", "sortOrder": "desc"},
+            "range": [0, 200]  # يجيب أول 200 نتيجة
+        }
+        
+        try:
+            response = requests.post(self.base_url, json=payload)
+            if response.status_code == 200:
+                data = response.json()
+                return self.parse_results(data)
+            else:
+                print(f"خطأ في الاتصال: {response.status_code}")
+                return []
+        except Exception as e:
+            print(f"حدث خطأ: {e}")
+            return []
+    
+    def parse_results(self, data):
+        """استخراج البيانات المهمة من النتائج"""
+        stocks = []
+        if 'data' in data and len(data['data']) > 0:
+            for item in data['data'][0]['d']:
+                stock = {
+                    'symbol': item[0],  # اسم السهم
+                    'price': item[1],    # السعر الحالي
+                    'volume': item[2],   # حجم التداول
+                    'change': item[3],   # التغير اليومي
+                    'relative_volume': item[4] if len(item) > 4 else 0,
+                    'market_cap': item[5] if len(item) > 5 else 0
+                }
+                stocks.append(stock)
+        return stocks
+    
+    def find_whale_activity(self, stocks):
+        """تصفية الأسهم اللي فيها نشاط "حيتان" (حجم استثنائي)"""
+        whales = []
+        for stock in stocks:
+            # شرط: حجم التداول أكبر من 4 أضعاف المتوسط
+            if stock['relative_volume'] >= 4.0:
+                whales.append(stock)
+                print(f"🐋 صفقة حوت على {stock['symbol']}: ${stock['price']} | حجم: {stock['volume']:,} | RV: {stock['relative_volume']:.2f}x")
+        return whales
+
+# اختبار سريع
+if __name__ == "__main__":
+    scanner = NasdaqScanner()
+    print("🔄 جاري مسح السوق...")
+    results = scanner.scan_stocks()
+    print(f"✅ تم العثور على {len(results)} سهماً بين 0.10$ و 10$")
+    
+    print("\n🔍 البحث عن نشاط حيتان...")
+    whales = scanner.find_whale_activity(results)
+    print(f"🐋 تم العثور على {len(whales)} سهماً بنشاط مؤسسي")
