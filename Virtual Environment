@@ -1,0 +1,6 @@
+python -m venv venv
+# فعّل البيئة:
+# على Windows:
+venv\Scripts\activate
+# على Mac/Linux:
+source venv/bin/activate
